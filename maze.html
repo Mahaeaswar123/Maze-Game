@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maze Solver — AI Pathfinding Game</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ─── Design Tokens ─────────────────────────────────────────────────────── */
+:root {
+  /* Vivid palette */
+  --pink:        #f72585;
+  --violet:      #7209b7;
+  --purple:      #9b5de5;
+  --blue:        #4361ee;
+  --sky:         #4cc9f0;
+  --orange:      #fb5607;
+  --amber:       #ffbe0b;
+  --green:       #06d6a0;
+
+  /* Gradients */
+  --grad-bg:     linear-gradient(135deg, #ffecd2 0%, #fcb69f 20%, #ffeaa7 40%, #dfe6e9 60%, #a29bfe 80%, #fd79a8 100%);
+  --grad-header: linear-gradient(135deg, #f72585, #7209b7, #4361ee);
+  --grad-card1:  linear-gradient(135deg, #f72585 0%, #b5179e 100%);
+  --grad-card2:  linear-gradient(135deg, #4361ee 0%, #4cc9f0 100%);
+  --grad-card3:  linear-gradient(135deg, #ffbe0b 0%, #fb5607 100%);
+  --grad-card4:  linear-gradient(135deg, #06d6a0 0%, #4361ee 100%);
+  --grad-new:    linear-gradient(135deg, #4361ee, #7209b7);
+  --grad-hint:   linear-gradient(135deg, #ffbe0b, #fb5607);
+  --grad-reset:  linear-gradient(135deg, #06d6a0, #4cc9f0);
+  --grad-panel:  linear-gradient(160deg, #ffffff 0%, #fef9ff 100%);
+  --grad-win:    linear-gradient(135deg, #f72585 0%, #7209b7 50%, #4361ee 100%);
+
+  /* Surface */
+  --white:       #ffffff;
+  --surface:     #ffffff;
+  --bg-page:     #f8f0ff;
+  --text:        #2d1b69;
+  --text-soft:   #7c6f9b;
+
+  /* Shadows */
+  --shadow-card: 0 4px 20px rgba(114,9,183,0.12), 0 1px 4px rgba(0,0,0,0.06);
+  --shadow-lift: 0 8px 30px rgba(114,9,183,0.18), 0 2px 8px rgba(0,0,0,0.08);
+  --shadow-btn:  0 4px 14px rgba(67,97,238,0.35);
+  --shadow-maze: 0 12px 50px rgba(114,9,183,0.15), 0 4px 12px rgba(0,0,0,0.08);
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg-page);
+  background-image:
+    radial-gradient(ellipse at 15% 10%, rgba(247,37,133,0.12) 0%, transparent 45%),
+    radial-gradient(ellipse at 85% 20%, rgba(76,201,240,0.14) 0%, transparent 40%),
+    radial-gradient(ellipse at 50% 85%, rgba(155,93,229,0.12) 0%, transparent 50%);
+  color: var(--text);
+  font-family: 'Nunito', sans-serif;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 16px 48px;
+}
+
+/* floating blobs */
+body::before, body::after {
+  content: '';
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(60px);
+  opacity: 0.18;
+}
+body::before {
+  width: 420px; height: 420px;
+  background: radial-gradient(circle, #f72585, #7209b7);
+  top: -120px; right: -80px;
+}
+body::after {
+  width: 360px; height: 360px;
+  background: radial-gradient(circle, #4cc9f0, #06d6a0);
+  bottom: -100px; left: -60px;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+.header {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.header-badge {
+  display: inline-block;
+  background: linear-gradient(135deg, #f72585, #7209b7);
+  color: white;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 4px 14px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+  box-shadow: 0 2px 12px rgba(247,37,133,0.35);
+}
+
+.header h1 {
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  background: var(--grad-header);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 8px;
+}
+
+.header p {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+/* ── Game Wrapper ────────────────────────────────────────────────────────── */
+.game-wrapper {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ── HUD Cards ───────────────────────────────────────────────────────────── */
+.hud {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.stat-card {
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.18s, box-shadow 0.18s;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* 3D shine overlay */
+.stat-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.28) 0%, transparent 55%);
+  border-radius: inherit;
+}
+
+/* Bottom edge depth */
+.stat-card::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 4px; right: 4px;
+  height: 4px;
+  border-radius: 0 0 12px 12px;
+  background: rgba(0,0,0,0.15);
+  filter: blur(2px);
+}
+
+.stat-card.c1 { background: var(--grad-card1); }
+.stat-card.c2 { background: var(--grad-card2); }
+.stat-card.c3 { background: var(--grad-card3); }
+.stat-card.c4 { background: var(--grad-card4); }
+
+.stat-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  opacity: 0.85;
+  margin-bottom: 5px;
+}
+
+.stat-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.15);
+}
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+.controls {
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-card);
+  border: 1.5px solid rgba(155,93,229,0.12);
+}
+
+.controls-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.size-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.size-group {
+  display: flex;
+  gap: 4px;
+  background: #f3eeff;
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.size-btn {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.size-btn:hover {
+  background: rgba(155,93,229,0.12);
+  color: var(--purple);
+}
+
+.size-btn.active {
+  background: linear-gradient(135deg, #7209b7, #4361ee);
+  color: white;
+  box-shadow: 0 2px 10px rgba(114,9,183,0.30);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.btn {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 800;
+  padding: 9px 20px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  position: relative;
+  color: white;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255,255,255,0.22) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.btn:hover   { transform: translateY(-2px); }
+.btn:active  { transform: translateY(0) scale(0.97); }
+
+.btn-new {
+  background: var(--grad-new);
+  box-shadow: 0 4px 16px rgba(67,97,238,0.38);
+}
+.btn-new:hover { box-shadow: 0 6px 22px rgba(67,97,238,0.50); }
+
+.btn-hint {
+  background: var(--grad-hint);
+  box-shadow: 0 4px 16px rgba(255,190,11,0.35);
+}
+.btn-hint:hover  { box-shadow: 0 6px 22px rgba(255,190,11,0.50); }
+.btn-hint.active {
+  background: linear-gradient(135deg, #fb5607, #f72585);
+  box-shadow: 0 4px 16px rgba(247,37,133,0.40);
+}
+
+.btn-reset {
+  background: var(--grad-reset);
+  box-shadow: 0 4px 16px rgba(6,214,160,0.30);
+}
+.btn-reset:hover { box-shadow: 0 6px 22px rgba(6,214,160,0.45); }
+
+/* ── Maze Panel ──────────────────────────────────────────────────────────── */
+.maze-panel {
+  background: var(--grad-panel);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  box-shadow: var(--shadow-maze);
+  border: 1.5px solid rgba(155,93,229,0.14);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Top rainbow bar */
+.maze-panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #f72585, #ffbe0b, #06d6a0, #4361ee, #7209b7, #f72585);
+  background-size: 200%;
+  animation: rainbowSlide 4s linear infinite;
+}
+
+@keyframes rainbowSlide {
+  0%   { background-position: 0% 0; }
+  100% { background-position: 200% 0; }
+}
+
+canvas {
+  display: block;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 3px rgba(155,93,229,0.18),
+    0 8px 30px rgba(114,9,183,0.12),
+    0 2px 8px rgba(0,0,0,0.08);
+}
+
+/* ── Bottom Row ──────────────────────────────────────────────────────────── */
+.bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.legend-dot {
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+}
+
+.legend-dot.wall   {
+  border-radius: 4px;
+  background: linear-gradient(135deg, #4a1278, #2d1b69);
+}
+.legend-dot.player {
+  background: linear-gradient(135deg, #f72585, #7209b7);
+}
+.legend-dot.exit {
+  background: linear-gradient(135deg, #06d6a0, #4361ee);
+}
+.legend-dot.hint {
+  background: linear-gradient(135deg, #ffbe0b, #fb5607);
+}
+
+/* ── Arrow Pad ───────────────────────────────────────────────────────────── */
+.arrow-pad {
+  display: grid;
+  grid-template-areas: ". u ." "l d r";
+  grid-template-columns: repeat(3, 40px);
+  gap: 5px;
+}
+
+.arrow-pad button {
+  width: 40px; height: 40px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #7209b7, #4361ee);
+  cursor: pointer;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s;
+  box-shadow: 0 3px 10px rgba(114,9,183,0.28), 0 1px 3px rgba(0,0,0,0.1);
+  color: white;
+  font-family: inherit;
+  position: relative;
+  overflow: hidden;
+}
+
+.arrow-pad button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.25) 0%, transparent 55%);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.arrow-pad button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 16px rgba(114,9,183,0.38);
+}
+
+.arrow-pad button:active,
+.arrow-pad button.pressed {
+  background: linear-gradient(135deg, #f72585, #fb5607);
+  transform: scale(0.92);
+  box-shadow: 0 2px 8px rgba(247,37,133,0.40);
+}
+
+.arrow-pad .up    { grid-area: u; }
+.arrow-pad .left  { grid-area: l; }
+.arrow-pad .down  { grid-area: d; }
+.arrow-pad .right { grid-area: r; }
+
+/* ── Status Bar ──────────────────────────────────────────────────────────── */
+.status {
+  width: 100%;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  min-height: 22px;
+  padding: 6px 12px;
+  background: #f3eeff;
+  border-radius: 8px;
+}
+
+.status.success {
+  background: linear-gradient(135deg, #06d6a0, #4361ee);
+  color: white;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.80; }
+}
+
+/* ── Win Overlay ─────────────────────────────────────────────────────────── */
+#overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(45,27,105,0.55);
+  backdrop-filter: blur(8px);
+  z-index: 200;
+  align-items: center;
+  justify-content: center;
+}
+
+#overlay.show { display: flex; }
+
+.win-card {
+  background: white;
+  border-radius: var(--radius-lg);
+  padding: 40px 48px;
+  text-align: center;
+  max-width: 420px;
+  width: 92%;
+  box-shadow: 0 30px 80px rgba(114,9,183,0.25), 0 8px 24px rgba(0,0,0,0.12);
+  animation: popIn 0.28s cubic-bezier(0.34,1.56,0.64,1);
+  position: relative;
+  overflow: hidden;
+}
+
+.win-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 6px;
+  background: var(--grad-win);
+}
+
+@keyframes popIn {
+  from { transform: scale(0.82) translateY(20px); opacity: 0; }
+  to   { transform: scale(1) translateY(0);       opacity: 1; }
+}
+
+.win-icon {
+  width: 70px; height: 70px;
+  background: linear-gradient(135deg, #ffbe0b, #fb5607);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 18px;
+  font-size: 2rem;
+  box-shadow: 0 6px 24px rgba(255,190,11,0.40);
+}
+
+.win-title {
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  background: var(--grad-header);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 4px;
+}
+
+.win-sub {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-soft);
+  margin-bottom: 24px;
+}
+
+.win-score {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 3.2rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #4361ee, #7209b7);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.win-score-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-soft);
+  margin-bottom: 22px;
+}
+
+.win-stats {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  padding: 18px 0;
+  border-top: 1.5px solid #f3eeff;
+  border-bottom: 1.5px solid #f3eeff;
+  margin-bottom: 24px;
+}
+
+.win-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  padding: 0 8px;
+}
+
+.win-stat + .win-stat {
+  border-left: 1.5px solid #f3eeff;
+}
+
+.win-stat-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.win-stat-lbl {
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-soft);
+}
+
+@media (max-width: 580px) {
+  .hud { grid-template-columns: repeat(2, 1fr); }
+  .header h1 { font-size: 1.7rem; }
+  .win-card { padding: 28px 22px; }
+  .win-score { font-size: 2.4rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- ── Win Overlay ──────────────────────────────────────────────────────────── -->
+<div id="overlay">
+  <div class="win-card">
+    <div class="win-icon">🏆</div>
+    <div class="win-title">Maze Solved!</div>
+    <div class="win-sub">You crushed it — exit reached!</div>
+    <div class="win-score" id="finalScore">0</div>
+    <div class="win-score-label">Final Score</div>
+    <div class="win-stats">
+      <div class="win-stat">
+        <div class="win-stat-val" id="finalTime">—</div>
+        <div class="win-stat-lbl">Time</div>
+      </div>
+      <div class="win-stat">
+        <div class="win-stat-val" id="finalMoves">—</div>
+        <div class="win-stat-lbl">Moves</div>
+      </div>
+      <div class="win-stat">
+        <div class="win-stat-val" id="finalHints">—</div>
+        <div class="win-stat-lbl">Hints</div>
+      </div>
+    </div>
+    <button class="btn btn-new" onclick="newGame()" style="width:100%;justify-content:center;font-size:0.92rem;padding:12px 0;">
+      🎮 Play Again
+    </button>
+  </div>
+</div>
+
+<!-- ── Header ───────────────────────────────────────────────────────────────── -->
+<div class="header">
+  <div class="header-badge"></div>
+  <h1>Maze Solver</h1>
+</div>
+
+<div class="game-wrapper">
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="stat-card c1">
+      <div class="stat-label">⏱ Timer</div>
+      <div class="stat-value" id="timerDisplay">00:00</div>
+    </div>
+    <div class="stat-card c2">
+      <div class="stat-label">⭐ Score</div>
+      <div class="stat-value" id="scoreDisplay">—</div>
+    </div>
+    <div class="stat-card c3">
+      <div class="stat-label">💡 Hints</div>
+      <div class="stat-value" id="hintDisplay">0</div>
+    </div>
+    <div class="stat-card c4">
+      <div class="stat-label">👣 Moves</div>
+      <div class="stat-value" id="movesDisplay">0</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <div class="controls-left">
+      <span class="size-label">Size</span>
+      <div class="size-group">
+        <button class="size-btn active" data-size="11" onclick="setSize(this)">Small</button>
+        <button class="size-btn"        data-size="19" onclick="setSize(this)">Medium</button>
+        <button class="size-btn"        data-size="27" onclick="setSize(this)">Large</button>
+      </div>
+    </div>
+    <button class="btn btn-new"   onclick="newGame()">🎲 New Maze</button>
+    <button class="btn btn-hint"  id="hintBtn" onclick="toggleHint()">💡 Hint</button>
+    <button class="btn btn-reset" onclick="resetPosition()">↺ Reset</button>
+  </div>
+
+  <!-- Maze -->
+  <div class="maze-panel">
+    <canvas id="mazeCanvas"></canvas>
+
+    <div class="bottom-row">
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot wall"></div>Wall</div>
+        <div class="legend-item"><div class="legend-dot player"></div>Player</div>
+        <div class="legend-item"><div class="legend-dot exit"></div>Exit</div>
+        <div class="legend-item"><div class="legend-dot hint"></div>Hint</div>
+      </div>
+
+      <div class="arrow-pad">
+        <button class="up"    id="btnU" onclick="handleMove(-1, 0)">↑</button>
+        <button class="left"  id="btnL" onclick="handleMove( 0,-1)">←</button>
+        <button class="down"  id="btnD" onclick="handleMove( 1, 0)">↓</button>
+        <button class="right" id="btnR" onclick="handleMove( 0, 1)">→</button>
+      </div>
+    </div>
+
+    <div class="status" id="statusBar">Use Arrow Keys or WASD to move · Reach the 🏁 exit!</div>
+  </div>
+
+</div>
+
+<script>
+// ─── Canvas & State ───────────────────────────────────────────────────────────
+const canvas = document.getElementById('mazeCanvas');
+const ctx    = canvas.getContext('2d');
+
+let mazeSize = 11;
+let COLS, ROWS, CELL;
+let grid      = [];
+let player    = { r: 1, c: 1 };
+let hintPath  = [];
+let showHint  = false;
+let hintsUsed = 0;
+let moveCount = 0;
+let gameActive = false;
+let gameWon    = false;
+let elapsed    = 0;
+let timerStart = 0;
+let timerInterval = null;
+
+// ─── Maze Generation (Recursive Backtracker DFS) ──────────────────────────────
+function buildMaze(cols, rows) {
+  const g = [];
+  for (let r = 0; r < rows; r++) {
+    g[r] = [];
+    for (let c = 0; c < cols; c++) {
+      g[r][c] = { wall: true };
+    }
+  }
+
+  function carve(r, c) {
+    g[r][c].wall = false;
+    const dirs = shuffle([[-2,0],[2,0],[0,-2],[0,2]]);
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr, nc = c + dc;
+      if (nr <= 0 || nr >= rows - 1 || nc <= 0 || nc >= cols - 1) continue;
+      if (!g[nr][nc].wall) continue;
+      g[r + dr/2][c + dc/2].wall = false;
+      carve(nr, nc);
+    }
+  }
+
+  carve(1, 1);
+  return g;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = 0 | (Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+// ─── BFS Pathfinding ──────────────────────────────────────────────────────────
+function bfs(sr, sc, er, ec) {
+  const vis  = Array.from({length: ROWS}, () => Array(COLS).fill(false));
+  const prev = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  const q    = [[sr, sc]];
+  vis[sr][sc] = true;
+
+  while (q.length) {
+    const [r, c] = q.shift();
+    if (r === er && c === ec) break;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+      if (vis[nr][nc] || grid[nr][nc].wall) continue;
+      vis[nr][nc] = true;
+      prev[nr][nc] = [r, c];
+      q.push([nr, nc]);
+    }
+  }
+
+  const path = [];
+  let cur = [er, ec];
+  while (cur) { path.unshift(cur); cur = prev[cur[0]][cur[1]]; }
+  return (path.length > 1 && path[0][0] === sr && path[0][1] === sc) ? path : [];
+}
+
+// ─── Drawing ──────────────────────────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // ── Background fill for path cells (batch) ──
+  ctx.fillStyle = '#fdf8ff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // ── Wall cells ──
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!grid[r][c].wall) continue;
+      const x = c * CELL, y = r * CELL;
+
+      // Main wall fill with gradient-like effect via layering
+      ctx.fillStyle = '#3a1060';
+      ctx.fillRect(x, y, CELL, CELL);
+
+      // Top-left highlight (3D raised look)
+      ctx.fillStyle = 'rgba(155,93,229,0.22)';
+      ctx.fillRect(x, y, CELL, 2);
+      ctx.fillRect(x, y, 2, CELL);
+
+      // Bottom-right shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.20)';
+      ctx.fillRect(x, y + CELL - 2, CELL, 2);
+      ctx.fillRect(x + CELL - 2, y, 2, CELL);
+    }
+  }
+
+  // ── Start cell tint ──
+  ctx.fillStyle = 'rgba(247,37,133,0.10)';
+  ctx.fillRect(CELL, CELL, CELL, CELL);
+
+  // ── Exit cell tint ──
+  const exitR = ROWS - 2, exitC = COLS - 2;
+  ctx.fillStyle = 'rgba(6,214,160,0.16)';
+  ctx.fillRect(exitC * CELL, exitR * CELL, CELL, CELL);
+
+  // ── Hint path ──
+  if (showHint && hintPath.length > 1) {
+    for (const [r, c] of hintPath) {
+      ctx.fillStyle = 'rgba(255,190,11,0.38)';
+      ctx.fillRect(c * CELL + 1, r * CELL + 1, CELL - 2, CELL - 2);
+    }
+
+    // Dashed arrow line
+    ctx.save();
+    ctx.strokeStyle = '#fb5607';
+    ctx.lineWidth   = Math.max(2, CELL * 0.13);
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.setLineDash([CELL * 0.3, CELL * 0.4]);
+    ctx.beginPath();
+    hintPath.forEach(([r, c], i) => {
+      const x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ── Exit marker ──
+  const ex = exitC * CELL + CELL / 2, ey = exitR * CELL + CELL / 2;
+  ctx.font         = `${Math.max(11, Math.floor(CELL * 0.62))}px sans-serif`;
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🏁', ex, ey);
+
+  // ── Player ──
+  const px = player.c * CELL + CELL / 2;
+  const py = player.r * CELL + CELL / 2;
+  const pr = Math.max(5, CELL * 0.31);
+
+  // Outer glow halo
+  const halo = ctx.createRadialGradient(px, py, pr * 0.4, px, py, pr * 1.9);
+  halo.addColorStop(0, 'rgba(247,37,133,0.28)');
+  halo.addColorStop(1, 'rgba(247,37,133,0)');
+  ctx.beginPath();
+  ctx.arc(px, py, pr * 1.9, 0, Math.PI * 2);
+  ctx.fillStyle = halo;
+  ctx.fill();
+
+  // Player shadow (3D depth)
+  ctx.beginPath();
+  ctx.arc(px + 1.5, py + 2, pr, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(114,9,183,0.22)';
+  ctx.fill();
+
+  // Main gradient circle
+  const grad = ctx.createRadialGradient(px - pr * 0.3, py - pr * 0.3, pr * 0.05, px, py, pr);
+  grad.addColorStop(0, '#ff79c6');
+  grad.addColorStop(0.5, '#f72585');
+  grad.addColorStop(1, '#7209b7');
+  ctx.beginPath();
+  ctx.arc(px, py, pr, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Shine highlight
+  ctx.beginPath();
+  ctx.arc(px - pr * 0.28, py - pr * 0.28, pr * 0.28, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fill();
+}
+
+// ─── Movement ─────────────────────────────────────────────────────────────────
+function handleMove(dr, dc) {
+  if (gameWon) return;
+
+  const nr = player.r + dr;
+  const nc = player.c + dc;
+
+  if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) return;
+  if (grid[nr][nc].wall) return;
+
+  // Start timer on first move
+  if (!gameActive) {
+    gameActive = true;
+    timerStart = Date.now();
+    timerInterval = setInterval(() => {
+      elapsed = (Date.now() - timerStart) / 1000;
+      const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const s = String(Math.floor(elapsed % 60)).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+    }, 100);
+    setStatus('⏱ Timer started — find the exit! 🏁');
+  }
+
+  player.r = nr;
+  player.c = nc;
+  moveCount++;
+  document.getElementById('movesDisplay').textContent = moveCount;
+
+  if (showHint) {
+    hintPath = bfs(player.r, player.c, ROWS - 2, COLS - 2);
+  }
+
+  draw();
+  flashBtn(dr, dc);
+
+  if (player.r === ROWS - 2 && player.c === COLS - 2) {
+    finishGame();
+  }
+}
+
+function flashBtn(dr, dc) {
+  const map = { '-10': 'btnU', '10': 'btnD', '0-1': 'btnL', '01': 'btnR' };
+  const btn = document.getElementById(map[`${dr}${dc}`]);
+  if (!btn) return;
+  btn.classList.add('pressed');
+  setTimeout(() => btn.classList.remove('pressed'), 130);
+}
+
+// ─── Hint ─────────────────────────────────────────────────────────────────────
+function toggleHint() {
+  showHint = !showHint;
+  document.getElementById('hintBtn').classList.toggle('active', showHint);
+
+  if (showHint) {
+    hintsUsed++;
+    document.getElementById('hintDisplay').textContent = hintsUsed;
+    hintPath = bfs(player.r, player.c, ROWS - 2, COLS - 2);
+    const steps = hintPath.length - 1;
+    setStatus(`💡 BFS path: ${steps} steps to exit  (−${hintsUsed * 300} pts)`);
+  } else {
+    hintPath = [];
+    setStatus('Hint hidden — you got this! 💪');
+  }
+  draw();
+}
+
+// ─── Score & Win ──────────────────────────────────────────────────────────────
+function calcScore() {
+  const base = { 11: 5000, 19: 10000, 27: 18000 }[mazeSize] || 5000;
+  const timePenalty = Math.floor(elapsed) * 5;
+  const hintPenalty = hintsUsed * 300;
+  return Math.max(100, base - timePenalty - hintPenalty);
+}
+
+function finishGame() {
+  gameWon = true;
+  clearInterval(timerInterval);
+
+  const score = calcScore();
+  const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const s = String(Math.floor(elapsed % 60)).padStart(2, '0');
+
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('finalScore').textContent   = score.toLocaleString();
+  document.getElementById('finalTime').textContent    = `${m}:${s}`;
+  document.getElementById('finalMoves').textContent   = moveCount;
+  document.getElementById('finalHints').textContent   = hintsUsed;
+
+  setStatus('🎉 You solved the maze! Brilliant!', true);
+  setTimeout(() => document.getElementById('overlay').classList.add('show'), 380);
+}
+
+// ─── Lifecycle ────────────────────────────────────────────────────────────────
+function setupCanvas() {
+  const maxW = Math.min(window.innerWidth - 80, 680);
+  COLS = mazeSize;
+  ROWS = mazeSize;
+  CELL = Math.max(14, Math.min(34, Math.floor(maxW / COLS)));
+  canvas.width  = COLS * CELL;
+  canvas.height = ROWS * CELL;
+}
+
+function newGame() {
+  document.getElementById('overlay').classList.remove('show');
+  clearInterval(timerInterval);
+
+  setupCanvas();
+  grid       = buildMaze(COLS, ROWS);
+  player     = { r: 1, c: 1 };
+  hintPath   = [];
+  showHint   = false;
+  hintsUsed  = 0;
+  moveCount  = 0;
+  gameActive = false;
+  gameWon    = false;
+  elapsed    = 0;
+
+  document.getElementById('timerDisplay').textContent = '00:00';
+  document.getElementById('scoreDisplay').textContent = '—';
+  document.getElementById('hintDisplay').textContent  = '0';
+  document.getElementById('movesDisplay').textContent = '0';
+  document.getElementById('hintBtn').classList.remove('active');
+
+  setStatus('Use Arrow Keys or WASD to move · Reach the 🏁 exit!');
+  draw();
+}
+
+function resetPosition() {
+  if (gameWon) return;
+  player = { r: 1, c: 1 };
+  if (showHint) hintPath = bfs(1, 1, ROWS - 2, COLS - 2);
+  draw();
+  setStatus('↺ Position reset to start.');
+}
+
+function setSize(btn) {
+  document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  mazeSize = parseInt(btn.dataset.size);
+  newGame();
+}
+
+function setStatus(msg, win = false) {
+  const bar = document.getElementById('statusBar');
+  bar.textContent = msg;
+  bar.className   = 'status' + (win ? ' success' : '');
+}
+
+// ─── Keyboard Input ───────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowUp:    [-1,  0],  ArrowDown:  [ 1,  0],
+    ArrowLeft:  [ 0, -1],  ArrowRight: [ 0,  1],
+    w: [-1, 0], W: [-1, 0],
+    s: [ 1, 0], S: [ 1, 0],
+    a: [ 0,-1], A: [ 0,-1],
+    d: [ 0, 1], D: [ 0, 1],
+  };
+  const dir = map[e.key];
+  if (dir) { e.preventDefault(); handleMove(dir[0], dir[1]); }
+});
+
+// ─── Touch Swipe ──────────────────────────────────────────────────────────────
+let touchOrigin = null;
+canvas.addEventListener('touchstart', e => {
+  touchOrigin = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+
+canvas.addEventListener('touchend', e => {
+  if (!touchOrigin) return;
+  const dx = e.changedTouches[0].clientX - touchOrigin.x;
+  const dy = e.changedTouches[0].clientY - touchOrigin.y;
+  touchOrigin = null;
+  if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+  if (Math.abs(dx) > Math.abs(dy)) handleMove(0, dx > 0 ? 1 : -1);
+  else                              handleMove(dy > 0 ? 1 : -1, 0);
+}, { passive: true });
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+newGame();
+</script>
+</body>
+</html>
